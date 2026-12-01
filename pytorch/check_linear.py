@@ -1,23 +1,13 @@
 """Build the C++ operator and compare it with PyTorch's CPU linear layer."""
 
-from pathlib import Path
-
 import torch
 import torch.nn.functional as F
-from torch.utils.cpp_extension import load
+
+from extension import load_extension
 
 
 def load_operator():
-    root = Path(__file__).resolve().parents[1]
-    load(
-        name="cpu_linear_lab_ops",
-        sources=[str(root / "pytorch/linear_op.cpp"), str(root / "src/linear.cpp")],
-        extra_include_paths=[str(root / "include")],
-        extra_cflags=["-O2"],
-        with_cuda=False,
-        is_python_module=False,
-    )
-    return torch.ops.cpu_linear_lab.linear
+    return load_extension().linear
 
 
 def main():

@@ -1,6 +1,12 @@
 name: CPU linear
 
-on: [push, pull_request]
+on:
+  push:
+    paths-ignore:
+      - '**/*.md'
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
 
 permissions:
   contents: read
@@ -8,14 +14,10 @@ permissions:
 jobs:
   cpu:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: make test
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Install CPU PyTorch and build dependencies
-        run: |
-          python -m pip install "setuptools<82" ninja numpy
-          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
-      - run: make check-torch
+      - name: Build the Linux test environment
+        run: docker build --tag cpu-linear-lab:test .
+      - name: Compile and test from source in a fresh container
+        run: docker run --rm cpu-linear-lab:test

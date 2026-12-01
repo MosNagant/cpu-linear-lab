@@ -54,14 +54,18 @@ def compare_latency(functions, x):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Run numerical verification only.")
+    parser.add_argument("--features", type=int, default=512, help="Input and residual feature count.")
+    parser.add_argument("--hidden", type=int, default=2048, help="Intermediate projection feature count.")
     args = parser.parse_args()
+    if not 1 <= args.features <= 131071 or args.hidden < 1:
+        parser.error("features must be between 1 and 131071, and hidden must be positive")
     torch.set_num_threads(1)
     torch.set_num_interop_threads(1)
     torch.manual_seed(42)
     load_operator()
 
     with torch.inference_mode():
-        reference = FeedForward().eval()
+        reference = FeedForward(args.features, args.hidden).eval()
         converted = copy.deepcopy(reference)
         start = perf_counter_ns()
         converted.fc1 = CpuInt8Linear.from_float(reference.fc1, backend="auto")
@@ -69,10 +73,10 @@ def main():
         fp32_bytes = sum(t.numel() * t.element_size() for t in reference.fc1.parameters())
         int8_bytes = sum(t.numel() * t.element_size() for t in converted.fc1.buffers())
         print(f"PyTorch {torch.__version__} | CPU | threads={torch.get_num_threads()}"
-              " | features=512 hidden=2048 | seed=42")
+              f" | features={args.features} hidden={args.hidden} | seed=42")
         print(f"fc1 conversion = {setup_ms:.3f} ms | FP32 tensors = {fp32_bytes} bytes"
               f" | INT8 buffers = {int8_bytes} bytes")
-        inputs = torch.randn(1, 8, 512)
+        inputs = torch.randn(1, 8, args.features)
         for rows in (1, 8):
             x = inputs[:, :rows]
             normalized = reference.norm(x)

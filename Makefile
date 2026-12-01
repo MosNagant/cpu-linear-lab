@@ -64,7 +64,7 @@ check-all: test
 	$(MAKE) check-model
 
 demo-model:
-	$(TORCH_RUN) examples/transformer_demo.py
+	$(TORCH_RUN) examples/transformer_demo.py $(MODEL_ARGS)
 
 bench:
 	$(TORCH_RUN) pytorch/bench_linear.py

@@ -69,12 +69,16 @@ void accumulate_neon(const std::int8_t* input, const std::int8_t* packed,
                 const std::int8_t* weight_block = packed + (block * feature_blocks + feature_block) * 64;
                 for (std::size_t channel = 0; channel < 4; ++channel) {
                     const int8x16_t weights = vld1q_s8(weight_block + channel * 16);
+#if defined(__ARM_FEATURE_DOTPROD)
+                    sums[channel] = vdotq_s32(sums[channel], values, weights);
+#else
                     const int16x8_t low = vmull_s8(vget_low_s8(values), vget_low_s8(weights));
                     const int16x8_t high = vmull_s8(vget_high_s8(values), vget_high_s8(weights));
                     // Widen before adding adjacent products: two (-128)*(-128)
                     // products sum to 32768, which exceeds signed INT16.
                     sums[channel] = vpadalq_s16(sums[channel], low);
                     sums[channel] = vpadalq_s16(sums[channel], high);
+#endif
                 }
             }
             const std::size_t active_channels = std::min(std::size_t{4}, channels - block * 4);

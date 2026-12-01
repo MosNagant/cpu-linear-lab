@@ -6,7 +6,8 @@
 
 namespace cpu_linear_lab {
 
-// The NEON implementation uses the baseline Advanced SIMD instructions on AArch64.
+// NEON uses dot-product instructions when the compiler target declares support,
+// and baseline widening Advanced SIMD instructions on other AArch64 targets.
 bool neon_available() noexcept;
 
 // Bytes in [ceil(N/4), ceil(K/16), 4, 16]. Tail channels/features are zero padded.

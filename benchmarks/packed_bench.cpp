@@ -168,9 +168,14 @@ int main() {
                   << "Compiler = " << __VERSION__ << '\n'
                   << "INT32 kernel timing | one thread | warmups=" << warmups
                   << " samples=" << repeats << " | seed=42 | NEON="
-                  << (cpu_linear_lab::neon_available() ? "yes" : "no") << '\n';
+                  << (cpu_linear_lab::neon_available() ? "yes" : "no")
+#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
+                  << " | dotprod=enabled\n";
+#else
+                  << " | dotprod=disabled\n";
+#endif
         run_shape(4096, 4096);
-        run_shape(3, 2);
+        run_shape(17, 1025);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

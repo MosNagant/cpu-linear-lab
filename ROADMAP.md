@@ -4,7 +4,7 @@
 
 在一个小型 PyTorch Transformer 前馈模块里，把其中一层 `nn.Linear` 换成我们写的 `CpuInt8Linear`。给原版和替换版输入相同的张量，展示输出偏差、权重占用、单层延迟和整个模块的延迟。演示覆盖每次输入 1 行和 8 行数据，前者对应单条序列的一个 token，后者用来观察多个输入复用同一份权重时的表现。
 
-目标接口如下。仓库目前已实现二维 FP32、C++ INT8 参考算子及测试，下面的 PyTorch INT8 模块接口是后续交付。
+当前已经实现下面的 PyTorch INT8 模块接口，具体的模型替换示例见 `examples/transformer_demo.py`。
 
 ```python
 block.eval()
@@ -21,18 +21,18 @@ with torch.inference_mode():
 | 1 · 浮点参考实现 | C++ 单线程计算点积并加偏置，允许从 PyTorch 调用 | 已完成。手算用例和 PyTorch 对照测试均已通过，Ubuntu CI 能执行两组测试 | 已完成 |
 | 2 · 性能基线 | 原生 C++ 基准与 PyTorch 对照脚本。输入行数为 1、8，输入与输出维度均为 4096 | 2026-12-01 完成。README 已记录运行命令、环境、计时边界、中位数与 P25/P75，正确性检查通过 | 已完成 |
 | 3 · INT8 参考实现 | 权重按输出通道量化，输入按行动态量化，用 32 位整数累加，按各自比例还原并加偏置 | 2026-12-01 C++ 节点完成。手算例最大绝对误差 0.031558、相对 L2 0.002614，零值、奇数和空维度、舍入及溢出边界测试通过 | 已完成 |
-| 4 · 权重预打包 | 加载模型时按内核读取顺序重排权重，并保存比例、原始维度及尾部补齐信息。多个输入可以复用同一份权重 | 普通布局与打包布局的整数结果一致。记录打包耗时、实际存储字节数，以及连续调用多少次能摊回打包成本 | 8–14 小时 |
-| 5 · Arm CPU 优化 | 为单个输入写 Arm NEON 向量内核，一次计算多项乘加。处理向量末尾不足一组的元素，保留通用 C++ 路径 | 输入相同的量化数据，优化版与标量版的整数累加结果逐元素相同。在 Apple Silicon 真机上分别测标量、打包和向量化版本，解释一个受益形状和一个收益较小的形状 | 18–30 小时 |
-| 6 · PyTorch 模块 | 注册 INT8 CPU 算子，封装 `CpuInt8Linear.from_float()`。接受 `[..., K]` 输入并恢复输出形状，用模块缓冲区保存量化权重和比例 | 用二维、三维及非连续输入验证。连续推理只打包一次，保存并重新加载模块参数后，输出一致 | 10–16 小时 |
-| 7 · 模型集成、Linux 与 Docker | 在小型 Transformer 前馈模块中替换一个投影层。用 Docker 封装 Linux 编译和运行环境，让本机和 Ubuntu CI 复用同一份 Dockerfile。在指定实机上做性能实验 | 从干净检出构建镜像，在新容器中编译并通过 C++、PyTorch 和模型测试。演示原版与替换版的误差、权重大小、单层和整个模块的延迟，用热点采样或分阶段计时解释瓶颈 | 16–28 小时 |
+| 4 · 权重预打包 | 4×16 布局、尾部补零、RAII 权重对象、重复调用复用 | 打包布局和所有权测试通过，README 记录准备时间、实际字节数与回本次数 | 已完成 |
+| 5 · Arm CPU 优化 | widening NEON 与编译目标支持时的 DotProd 路径 | INT32 与 INT64 参照精确对照、ASan/UBSan 通过；M5 Pro 真机计时已记录 | 已完成 |
+| 6 · PyTorch 模块 | `CpuInt8Linear.from_float()`，`[..., K]` 输入、缓冲区复用和有版本的 checkpoint | 一维/二维/三维、非连续和空输入、保存加载、无效状态与舍入边界测试通过 | 已完成 |
+| 7 · 模型集成、Linux 与 Docker | Transformer 前馈模块替换，Dockerfile、双架构 Ubuntu CI | 模型两组尺寸的误差与整层延迟已记录，x86 容器通过，最新双架构 CI 验证中 | 验证中 |
 
-截至 2026-12-01，前三层的代码和验收已经完成，讲解可以继续沿量化例子逐行展开。按边学边做估算，第四至七层约需 **52–88 小时**，每周投入 8 小时约 **7–11 周**，其中 Docker 入门和接入 CI 预留 4–8 小时。第 4–5 层结束时可以演示 CPU 优化，第 6–7 层结束时可以演示模型集成与环境复现。
+截至 2026-12-01，七层代码已经连通，当前在完成最后的双架构容器验收。README 提供从模型调用、PyTorch 接口、整数内核到量化函数的逆向阅读顺序，并保留每层的运行方法和性能边界。
 
 ## 第 7 层的 Docker 练习
 
 1. 写一份 `Dockerfile`，声明 Linux 基础镜像、C++ 编译器、Make、Python 和 CPU 版 PyTorch。用 `.dockerignore` 排除本机的 `.venv/` 和 `build/`，确保容器能从项目源码开始构建。
 2. 用 `docker build` 构建镜像，再用 `docker run --rm` 启动一次性容器。让默认命令编译算子并执行测试，失败时能进入容器查看编译器版本和报错。
-3. 在 Ubuntu CI 上从干净检出执行同一套构建和测试。本机 Apple Silicon 优先验证 `linux/arm64`，x86 Linux runner 验证 `linux/amd64`。比较 CPU 性能时使用对应架构的原生机器。[Docker 多平台构建文档](https://docs.docker.com/build/building/multi-platform/)
+3. 在 Ubuntu x86_64 和 ARM64 runner 上，从干净检出执行同一套容器构建和测试。本机 Apple Silicon 用于原生 NEON 实测。比较 CPU 性能时使用对应架构的原生机器。[Docker 多平台构建文档](https://docs.docker.com/build/building/multi-platform/)
 
 ## 性能报告需要回答的问题
 
@@ -42,6 +42,6 @@ with torch.inference_mode():
 
 ## 面向 Intel 的第二个后端
 
-核心七层完成后，可沿用同一个 PyTorch 接口、量化格式和测试集，增加 x86 内核。根据可获得的 Intel 实机选择其支持的指令，并独立设计适合这条内核的打包布局。在这台机器上重新比较标量与 x86 优化版，记录 CPU 型号和指令集。初版优先使用手头的 Apple Silicon，Linux CI 用于验证可移植性和功能。
+后续可沿用同一个 PyTorch 接口、量化格式和测试集，增加 x86 向量内核。根据可获得的 Intel 实机选择其支持的指令，并独立设计适合这条内核的打包布局。在这台机器上重新比较标量与 x86 优化版，记录 CPU 型号和指令集。当前 x86 使用通用 C++ 路径，Arm 使用 NEON 路径。
 
 框架注册可以对照 [PyTorch 自定义 C++ 算子教程](https://docs.pytorch.org/tutorials/advanced/cpp_custom_ops.html)。权重打包与 Arm 计算内核的接口划分可以对照 [Arm KleidiAI](https://github.com/ARM-software/kleidiai)。

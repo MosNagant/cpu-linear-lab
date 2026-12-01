@@ -24,9 +24,9 @@ with torch.inference_mode():
 | 4 · 权重预打包 | 4×16 布局、尾部补零、RAII 权重对象、重复调用复用 | 打包布局和所有权测试通过，README 记录准备时间、实际字节数与回本次数 | 已完成 |
 | 5 · Arm CPU 优化 | widening NEON 与编译目标支持时的 DotProd 路径 | INT32 与 INT64 参照精确对照、ASan/UBSan 通过；M5 Pro 真机计时已记录 | 已完成 |
 | 6 · PyTorch 模块 | `CpuInt8Linear.from_float()`，`[..., K]` 输入、缓冲区复用和有版本的 checkpoint | 一维/二维/三维、非连续和空输入、保存加载、无效状态与舍入边界测试通过 | 已完成 |
-| 7 · 模型集成、Linux 与 Docker | Transformer 前馈模块替换，Dockerfile、双架构 Ubuntu CI | 模型两组尺寸的误差与整层延迟已记录，x86 容器通过，最新双架构 CI 验证中 | 验证中 |
+| 7 · 模型集成、Linux 与 Docker | Transformer 前馈模块替换，Dockerfile、双架构 Ubuntu CI | 模型两组尺寸的误差与整层延迟已记录，Ubuntu x86_64 和 ARM64 容器全部测试通过 | 已完成 |
 
-截至 2026-12-01，七层代码已经连通，当前在完成最后的双架构容器验收。README 提供从模型调用、PyTorch 接口、整数内核到量化函数的逆向阅读顺序，并保留每层的运行方法和性能边界。
+截至 2026-12-01，七层代码与验收已经完成。README 提供从模型调用、PyTorch 接口、整数内核到量化函数的逆向阅读顺序，并保留每层的运行方法和性能边界。[双架构容器测试记录](https://github.com/MosNagant/cpu-linear-lab/actions/runs/46618104798)
 
 ## 第 7 层的 Docker 练习
 

@@ -14,7 +14,7 @@
 | 第四层 · 权重预打包 | 2026-12-01 完成 | 4×16 分块、尾部补零、独立权重对象、准备成本与回本次数 |
 | 第五层 · Arm 向量优化 | 2026-12-01 完成 | widening NEON / DotProd、INT32 精确对照、真实硬件性能表 |
 | 第六层 · PyTorch 模块 | 2026-12-01 完成 | `CpuInt8Linear`、任意前导维度、权重复用与 checkpoint 往返 |
-| 第七层 · 模型与 Docker | 模型和 x86 容器通过，ARM Linux 验证中 | Transformer 前馈模块、局部与整体性能、双架构 Linux 容器 CI |
+| 第七层 · 模型与 Docker | 2026-12-01 完成 | Transformer 前馈演示和双架构 Linux Docker 验收通过 |
 
 每个节点验收时，在本文件记录完成日期、入口命令、关键代码的含义、测试结果和下一节点。节点完成表示代码和测试通过，讲解按示例逐步展开。源码链接对应当前实现，性能表注明测量日期和机器环境。
 
@@ -311,6 +311,8 @@ docker run --rm cpu-linear-lab
 ```
 
 `.dockerignore` 排除本地虚拟环境、编译输出和编辑器状态。[GitHub Actions](.github/workflows/cpu.yml) 使用 Ubuntu x86_64 和 ARM64 原生 runner，分别构建相同 Dockerfile，再在新容器中执行所有 C++、PyTorch 和模型测试。runner 标签来自 [GitHub 官方列表](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)。本机没有 Docker 运行时，容器验证在远程 runner 执行，实测性能表来自本机原生进程。
+
+2026-12-01 最终代码提交 `49384cc` 已在两种架构的干净容器里构建并通过全部测试。Apple Silicon 本机同时通过 NEON 整数对照与模型测试，七层代码验收完成。[双架构 CI 记录](https://github.com/MosNagant/cpu-linear-lab/actions/runs/46618104798)
 
 ## 从模型倒着读代码
 
